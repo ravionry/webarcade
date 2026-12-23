@@ -56,10 +56,19 @@
         <div class="toolbar-tools">
           <label class="filter-control"><span>Collection</span><select id="collection-filter"><option value="">All collections</option></select></label>
           <label class="sort-control"><span>Sort</span><select id="sort-select"><option value="added">Recently added</option><option value="title">Name A–Z</option><option value="recent">Recently played</option></select></label>
+          <button type="button" class="secondary-button" id="select-games-button" aria-pressed="false">Select games</button>
           <div class="view-switch" role="group" aria-label="View mode"><button id="grid-view-button" class="view-button active" aria-label="Grid view" title="Grid view">▦</button><button id="list-view-button" class="view-button" aria-label="List view" title="List view">☷</button></div>
         </div>
       </section>
 
+      <section id="bulk-toolbar" class="bulk-toolbar" aria-label="Selected game actions" hidden>
+        <strong id="selection-count" role="status" aria-live="polite">0 selected</strong>
+        <button type="button" class="secondary-button" id="select-all-games">Select all shown</button>
+        <button type="button" class="secondary-button" id="clear-selected-games">Clear selection</button>
+        <span class="action-spacer"></span>
+        <button type="button" class="primary-button" id="bulk-collection-button" disabled>Add to collection</button>
+        <button type="button" class="danger-button" id="bulk-delete-button" disabled>Delete selected</button>
+      </section>
       <section id="game-grid" class="game-grid" aria-live="polite"></section>
       <section id="game-list" class="game-list" aria-live="polite" hidden></section>
       <section id="empty-state" class="empty-state" hidden>
@@ -135,8 +144,8 @@
       <button type="button" class="icon-button close-button" data-close="tools-dialog" aria-label="Close">×</button>
     </div>
     <p class="modal-intro">Your library is saved in this browser. Export a backup before clearing browser data or moving to another device.</p>
-    <button class="tool-row" id="export-button"><span class="tool-icon">↓</span><span><strong>Export library backup</strong><small>Download games, collections, and cover images as JSON.</small></span></button>
-    <label class="tool-row file-tool"><span class="tool-icon">↑</span><span><strong>Import library backup</strong><small>Restore a JSON backup from another browser or device.</small></span><input id="import-file" type="file" accept="application/json,.json"></label>
+    <button class="tool-row" id="export-button"><span class="tool-icon">↓</span><span><strong>Export library backup</strong><small>Choose games, collections, and settings to download as JSON.</small></span></button>
+    <label class="tool-row file-tool"><span class="tool-icon">↑</span><span><strong>Import library backup</strong><small>Choose which games, collections, and settings to restore.</small></span><input id="import-file" type="file" accept="application/json,.json"></label>
     <button class="tool-row" id="reset-demo-button"><span class="tool-icon">↺</span><span><strong>Restore sample games</strong><small>Add the starter examples when your library is empty.</small></span></button>
     <div class="settings-options"><label class="field-label">Appearance<select id="theme-select"><option value="light">Light / editorial</option><option value="dark">Dark</option></select></label><label class="field-label">Card density<select id="density-select"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label></div>
     <section class="accent-settings" aria-labelledby="accent-settings-title">
@@ -161,7 +170,7 @@
       <button type="button" class="secondary-button accent-reset" id="accent-reset">Reset to default</button>
       <p class="field-help" id="accent-error" role="status" aria-live="polite"></p>
     </section>
-    <p class="field-help">Import lets you merge a backup into your current library or replace the current games and collections. Export a backup first if you want to keep your existing games. Data is stored locally in this browser; GitHub Pages hosts the app, not a shared library.</p>
+    <p class="field-help">Import selected items by merging them into your library, or replace the library using a complete backup. Export a backup first if you want to keep your existing games. Data is stored locally in this browser; GitHub Pages hosts the app, not a shared library.</p>
   </dialog>
 
   <dialog id="collection-dialog" class="modal compact-modal">
@@ -171,6 +180,40 @@
       <label class="field-label">Collection name <input id="collection-name" required maxlength="40" placeholder="e.g. Quick breaks"></label>
       <p class="field-help">Collections organize games independently of their tags. You can use the same words for both.</p>
       <div class="modal-actions"><button type="button" class="danger-button" id="delete-collection-button" hidden>Delete collection</button><span class="action-spacer"></span><button type="button" class="secondary-button" data-close="collection-dialog">Cancel</button><button type="submit" class="primary-button" id="save-collection-button">Create</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="backup-selection-dialog" class="modal" aria-labelledby="backup-selection-title">
+    <form id="backup-selection-form" method="dialog">
+      <div class="modal-header"><div><p class="eyebrow">YOUR DATA</p><h2 id="backup-selection-title">Select backup contents</h2></div><button type="button" class="icon-button" data-close="backup-selection-dialog" aria-label="Cancel">×</button></div>
+      <p class="modal-intro" id="backup-selection-intro"></p>
+      <div class="backup-global-actions"><button type="button" class="secondary-button" id="backup-select-all">Select all</button><button type="button" class="secondary-button" id="backup-select-none">Clear all</button></div>
+      <p class="field-help" id="backup-link-help"></p>
+      <fieldset class="backup-group"><legend>Collections <span id="backup-collection-count"></span></legend><div class="backup-group-actions"><button type="button" class="text-button" data-backup-group="collections" data-checked="true">Select all collections</button><button type="button" class="text-button" data-backup-group="collections" data-checked="false">Clear collections</button></div><div class="backup-items" id="backup-collection-items"></div></fieldset>
+      <fieldset class="backup-group"><legend>Games <span id="backup-game-count"></span></legend><div class="backup-group-actions"><button type="button" class="text-button" data-backup-group="games" data-checked="true">Select all games</button><button type="button" class="text-button" data-backup-group="games" data-checked="false">Clear games</button></div><div class="backup-items" id="backup-game-items"></div></fieldset>
+      <label class="check-field"><input type="checkbox" id="backup-settings"> Include appearance and library settings</label>
+      <label class="field-label" id="backup-mode-field" hidden>Import mode<select id="backup-mode"><option value="merge">Merge — keep existing items</option><option value="replace">Replace — remove existing games and collections</option></select></label>
+      <p class="field-help" id="backup-mode-help" hidden></p>
+      <div class="modal-actions"><span class="action-spacer"></span><button type="button" class="secondary-button" data-close="backup-selection-dialog">Cancel</button><button type="submit" class="primary-button" id="backup-submit">Continue</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="bulk-collection-dialog" class="modal compact-modal" aria-labelledby="bulk-collection-title">
+    <form id="bulk-collection-form" method="dialog">
+      <div class="modal-header"><div><p class="eyebrow">ORGANIZE</p><h2 id="bulk-collection-title">Add to collection</h2></div><button type="button" class="icon-button" data-close="bulk-collection-dialog" aria-label="Cancel">×</button></div>
+      <p class="modal-intro" id="bulk-collection-message"></p>
+      <label class="field-label">Collection<select id="bulk-collection-select" required></select></label>
+      <label class="field-label" id="bulk-new-collection-field" hidden>New collection name<input id="bulk-new-collection-name" maxlength="40" placeholder="e.g. Quick breaks"></label>
+      <p class="form-error" id="bulk-collection-error" role="alert"></p>
+      <div class="modal-actions"><span class="action-spacer"></span><button type="button" class="secondary-button" data-close="bulk-collection-dialog">Cancel</button><button type="submit" class="primary-button" id="bulk-collection-submit">Apply</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="bulk-delete-dialog" class="modal compact-modal" aria-labelledby="bulk-delete-title">
+    <form id="bulk-delete-form" method="dialog">
+      <div class="modal-header"><div><p class="eyebrow">CONFIRM DELETION</p><h2 id="bulk-delete-title">Delete selected games?</h2></div><button type="button" class="icon-button" data-close="bulk-delete-dialog" aria-label="Cancel">×</button></div>
+      <p class="modal-intro" id="bulk-delete-message"></p><ul id="bulk-delete-list" class="bulk-delete-list"></ul>
+      <div class="modal-actions"><span class="action-spacer"></span><button type="button" class="secondary-button" data-close="bulk-delete-dialog">Cancel</button><button type="submit" class="danger-button" id="bulk-delete-submit">Delete games</button></div>
     </form>
   </dialog>
 
