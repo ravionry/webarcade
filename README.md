@@ -12,8 +12,6 @@ Local-first · No account required · Zero runtime dependencies
 
 </div>
 
-![WebArcade library in dark mode, featuring game covers, collections, and favorites](docs/library.png)
-
 ## A home for your browser games
 
 WebArcade brings your favorite web games and standalone HTML games together in one customizable library. Instead of juggling bookmarks, browser tabs, and scattered game files, build a collection that feels like your own arcade.
@@ -39,8 +37,6 @@ Save a game, give it a cover, organize it into a collection, and launch it whene
 Build collections for any genre, mood, or play style. Select multiple games in either library view to move them into a collection or delete them together. Each title has a dedicated profile with artwork, screenshots, source information, and launch history.
 
 ### Take your collection with you
-
-![Selective export dialog showing collections and their automatically included member games](docs/backup.png)
 
 WebArcade's JSON backup system gives you control over what travels with your library:
 
