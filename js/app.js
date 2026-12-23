@@ -24,6 +24,8 @@
   let currentCollection = "";
   let currentFilter = "all";
   let toastTimer;
+  let selectionMode = false;
+  const selectedIds = new Set();
 
   // IndexedDB stores the complete library, including uploaded image data.
   // Existing localStorage libraries are migrated automatically on first launch.
@@ -247,18 +249,21 @@
       sampleButton.title = hasGames ? "Restore sample games is available only when your library is empty." : "Restore the starter sample games.";
     }
     const games = currentGames();
+    const visibleIds = new Set(games.map(game => game.id));
+    for (const id of selectedIds) if (!visibleIds.has(id)) selectedIds.delete(id);
     const grid = $("#game-grid"), list = $("#game-list");
     const cardMarkup = game => {
-      const cover = game.coverRemoved ? `<div class="cover-placeholder"><strong>NO COVER</strong><small>ARTWORK REMOVED</small></div>` : `<img src="${game.coverData || generateCustomCover(game.title, game.tags)}" alt="${escapeHtml(game.title)} cover">`;
+      const cover = game.coverRemoved ? `<div class="cover-placeholder"><strong>NO COVER</strong><small>ARTWORK REMOVED</small></div>` : `<img src="${escapeHtml(game.coverData || generateCustomCover(game.title, game.tags))}" alt="${escapeHtml(game.title)} cover">`;
       const tags = (game.tags || []).slice(0, 2).join(" · ") || "Browser game";
-      return `<article class="game-card" data-id="${escapeHtml(game.id)}"><button class="cover-button" data-action="details" data-id="${escapeHtml(game.id)}" aria-label="View ${escapeHtml(game.title)} details">${cover}</button><button class="favorite-toggle ${game.favorite ? "is-favorite" : ""}" data-action="favorite" data-id="${escapeHtml(game.id)}" title="${game.favorite ? "Remove favorite" : "Add favorite"}" aria-label="${game.favorite ? "Remove from favorites" : "Add to favorites"}">${game.favorite ? "★" : "☆"}</button><div class="game-title-row"><button class="game-title" data-action="details" data-id="${escapeHtml(game.id)}">${escapeHtml(game.title)}</button><button class="card-menu" data-action="edit" data-id="${escapeHtml(game.id)}" aria-label="Edit ${escapeHtml(game.title)}">···</button></div><div class="game-meta">${escapeHtml(tags)}</div></article>`;
+      return `<article class="game-card" data-id="${escapeHtml(game.id)}">${selectionMarkup(game)}<button class="cover-button" data-action="details" data-id="${escapeHtml(game.id)}" aria-label="View ${escapeHtml(game.title)} details">${cover}</button><button class="favorite-toggle ${game.favorite ? "is-favorite" : ""}" data-action="favorite" data-id="${escapeHtml(game.id)}" title="${game.favorite ? "Remove favorite" : "Add favorite"}" aria-label="${game.favorite ? "Remove from favorites" : "Add to favorites"}">${game.favorite ? "★" : "☆"}</button><div class="game-title-row"><button class="game-title" data-action="details" data-id="${escapeHtml(game.id)}">${escapeHtml(game.title)}</button><button class="card-menu" data-action="edit" data-id="${escapeHtml(game.id)}" aria-label="Edit ${escapeHtml(game.title)}">···</button></div><div class="game-meta">${escapeHtml(tags)}</div></article>`;
     };
     grid.innerHTML = games.map(cardMarkup).join("");
     grid.classList.toggle("comfortable", (library.settings?.density || "compact") === "comfortable");
     const mode = library.settings?.viewMode || "grid";
     grid.hidden = games.length === 0 || mode !== "grid";
     list.hidden = games.length === 0 || mode !== "list";
-    list.innerHTML = games.map(game => `<article class="list-card" data-action="details" data-id="${escapeHtml(game.id)}" tabindex="0">${game.coverRemoved ? `<div class="list-cover cover-placeholder">—</div>` : `<img class="list-cover" src="${game.coverData || generateCustomCover(game.title, game.tags)}" alt="" onerror="this.style.display='none'">`}<div class="list-info"><div class="list-title">${escapeHtml(game.title)}</div><div class="list-tags">${escapeHtml((game.tags || []).join(" · ") || "Browser game")} · ${escapeHtml(library.collections.find(c=>c.id===game.collectionId)?.name || "Unsorted")}</div></div><div class="list-actions"><button data-action="favorite" data-id="${escapeHtml(game.id)}" aria-label="Toggle favorite">${game.favorite ? "★" : "☆"}</button><button class="edit-action" data-action="edit" data-id="${escapeHtml(game.id)}">Edit</button></div></article>`).join("");
+    list.innerHTML = games.map(game => `<article class="list-card" data-action="details" data-id="${escapeHtml(game.id)}" tabindex="0">${selectionMarkup(game)}${game.coverRemoved ? `<div class="list-cover cover-placeholder">—</div>` : `<img class="list-cover" src="${escapeHtml(game.coverData || generateCustomCover(game.title, game.tags))}" alt="" onerror="this.style.display='none'">`}<div class="list-info"><div class="list-title">${escapeHtml(game.title)}</div><div class="list-tags">${escapeHtml((game.tags || []).join(" · ") || "Browser game")} · ${escapeHtml(library.collections.find(c=>c.id===game.collectionId)?.name || "Unsorted")}</div></div><div class="list-actions"><button data-action="favorite" data-id="${escapeHtml(game.id)}" aria-label="Toggle favorite">${game.favorite ? "★" : "☆"}</button><button class="edit-action" data-action="edit" data-id="${escapeHtml(game.id)}">Edit</button></div></article>`).join("");
+    updateSelectionUI();
     $("#empty-state").hidden = games.length > 0;
     $("#empty-title").textContent = library.games.length ? "Nothing here. Yet." : "Your next favorite is one click away.";
     $("#empty-copy").textContent = library.games.length ? "Try changing your search or filters, or add a new game." : "Build a personal arcade of the browser games you love.";
@@ -286,11 +291,11 @@
     $("#details-screen").setAttribute("aria-hidden", "false");
     $("#details-backdrop").hidden = false;
     requestAnimationFrame(() => $("#details-backdrop").classList.add("is-visible"));
-    const cover = game.coverRemoved ? `<div class="cover-placeholder detail-cover-placeholder"><strong>NO COVER</strong><small>ARTWORK REMOVED</small></div>` : `<img class="detail-cover" src="${game.coverData || generateCustomCover(game.title, game.tags)}" alt="${escapeHtml(game.title)} cover">`;
+    const cover = game.coverRemoved ? `<div class="cover-placeholder detail-cover-placeholder"><strong>NO COVER</strong><small>ARTWORK REMOVED</small></div>` : `<img class="detail-cover" src="${escapeHtml(game.coverData || generateCustomCover(game.title, game.tags))}" alt="${escapeHtml(game.title)} cover">`;
     const tags = (game.tags || []).map(tag => `<span class="tag-pill">${escapeHtml(tag)}</span>`).join("");
     const collection = library.collections.find(c => c.id === game.collectionId)?.name || "Unsorted";
     const screenshots = Array.isArray(game.screenshots) ? game.screenshots : [];
-    $("#details-content").innerHTML = `<div class="detail-hero"><div class="detail-cover-wrap">${cover}<button class="media-remove-button cover-remove-button" data-detail-action="remove-cover" data-id="${escapeHtml(game.id)}" ${game.coverRemoved ? "disabled" : ""}>Remove cover</button></div><div class="detail-copy"><p class="eyebrow">GAME PROFILE <span class="eyebrow-slash">/ WEBARCADE</span></p><h1>${escapeHtml(game.title)}<span class="period">.</span></h1><p class="detail-description">${escapeHtml(game.description || "No description yet. Add a few words about this game to make it your own.")}</p><div class="detail-tags">${tags || '<span class="tag-pill">Browser game</span>'}</div><div class="detail-actions"><button class="primary-button" data-detail-action="launch" data-id="${escapeHtml(game.id)}">↗ &nbsp; Launch game</button><button class="secondary-button" data-detail-action="favorite" data-id="${escapeHtml(game.id)}">${game.favorite ? "★ Favorited" : "☆ Add favorite"}</button><button class="secondary-button" data-detail-action="edit" data-id="${escapeHtml(game.id)}">✎ Edit details</button><button class="danger-button" data-detail-action="delete" data-id="${escapeHtml(game.id)}">Delete game</button></div></div></div><div class="detail-metadata"><div class="metadata-cell"><div class="metadata-label">COLLECTION</div><div class="metadata-value">${escapeHtml(collection)}</div></div><div class="metadata-cell"><div class="metadata-label">PLAY HISTORY</div><div class="metadata-value">${game.playCount || 0} launches${game.lastPlayedAt ? ` · Last played ${new Date(game.lastPlayedAt).toLocaleDateString()}` : " · Not played yet"}</div></div><div class="metadata-cell" style="grid-column:1/-1"><div class="metadata-label">GAME SOURCE</div><div class="metadata-value">${game.sourceType === "html" ? `HTML FILE · ${escapeHtml(game.htmlFilename || "Attached game")}` : `URL · ${escapeHtml(game.url || "")}`}</div>${game.sourceType === "url" ? `<div class="url-row"><div class="metadata-value">${escapeHtml(game.url || "")}</div><button data-detail-action="copy" data-id="${escapeHtml(game.id)}">Copy URL</button></div>` : `<p class="field-help">The HTML source is stored in this library and included in JSON backups.</p>`}</div></div><div class="section-heading"><h2>Screenshots</h2><p>${screenshots.length ? `${screenshots.length} images` : "A closer look at the game"}</p></div>${screenshots.length ? `<div class="screenshot-strip">${screenshots.map((src,i)=>`<div class="screenshot-media-item"><button class="screenshot-thumb" data-detail-action="screenshot" data-index="${i}" aria-label="View screenshot ${i+1}"><img src="${src}" alt="${escapeHtml(game.title)} screenshot ${i+1}"></button><button class="media-remove-button" data-detail-action="remove-screenshot" data-index="${i}" data-id="${escapeHtml(game.id)}">Remove</button></div>`).join("")}</div>` : `<div class="screenshot-empty">No screenshots added yet. Edit this game to add your own artwork.</div>`}`;
+    $("#details-content").innerHTML = `<div class="detail-hero"><div class="detail-cover-wrap">${cover}<button class="media-remove-button cover-remove-button" data-detail-action="remove-cover" data-id="${escapeHtml(game.id)}" ${game.coverRemoved ? "disabled" : ""}>Remove cover</button></div><div class="detail-copy"><p class="eyebrow">GAME PROFILE <span class="eyebrow-slash">/ WEBARCADE</span></p><h1>${escapeHtml(game.title)}<span class="period">.</span></h1><p class="detail-description">${escapeHtml(game.description || "No description yet. Add a few words about this game to make it your own.")}</p><div class="detail-tags">${tags || '<span class="tag-pill">Browser game</span>'}</div><div class="detail-actions"><button class="primary-button" data-detail-action="launch" data-id="${escapeHtml(game.id)}">↗ &nbsp; Launch game</button><button class="secondary-button" data-detail-action="favorite" data-id="${escapeHtml(game.id)}">${game.favorite ? "★ Favorited" : "☆ Add favorite"}</button><button class="secondary-button" data-detail-action="edit" data-id="${escapeHtml(game.id)}">✎ Edit details</button><button class="danger-button" data-detail-action="delete" data-id="${escapeHtml(game.id)}">Delete game</button></div></div></div><div class="detail-metadata"><div class="metadata-cell"><div class="metadata-label">COLLECTION</div><div class="metadata-value">${escapeHtml(collection)}</div></div><div class="metadata-cell"><div class="metadata-label">PLAY HISTORY</div><div class="metadata-value">${game.playCount || 0} launches${game.lastPlayedAt ? ` · Last played ${new Date(game.lastPlayedAt).toLocaleDateString()}` : " · Not played yet"}</div></div><div class="metadata-cell" style="grid-column:1/-1"><div class="metadata-label">GAME SOURCE</div><div class="metadata-value">${game.sourceType === "html" ? `HTML FILE · ${escapeHtml(game.htmlFilename || "Attached game")}` : `URL · ${escapeHtml(game.url || "")}`}</div>${game.sourceType === "url" ? `<div class="url-row"><div class="metadata-value">${escapeHtml(game.url || "")}</div><button data-detail-action="copy" data-id="${escapeHtml(game.id)}">Copy URL</button></div>` : `<p class="field-help">The HTML source is stored in this library and included in JSON backups.</p>`}</div></div><div class="section-heading"><h2>Screenshots</h2><p>${screenshots.length ? `${screenshots.length} images` : "A closer look at the game"}</p></div>${screenshots.length ? `<div class="screenshot-strip">${screenshots.map((src,i)=>`<div class="screenshot-media-item"><button class="screenshot-thumb" data-detail-action="screenshot" data-index="${i}" aria-label="View screenshot ${i+1}"><img src="${escapeHtml(src)}" alt="${escapeHtml(game.title)} screenshot ${i+1}"></button><button class="media-remove-button" data-detail-action="remove-screenshot" data-index="${i}" data-id="${escapeHtml(game.id)}">Remove</button></div>`).join("")}</div>` : `<div class="screenshot-empty">No screenshots added yet. Edit this game to add your own artwork.</div>`}`;
     $("#details-screen").querySelector(".details-panel-header").scrollIntoView({block:"nearest"});
   }
   function launchGameWindow(game) {
@@ -620,6 +625,7 @@
 
   $("#game-grid").addEventListener("click", event => {
     const button = event.target.closest("[data-action]");
+    if (selectionMode) return;
     if (!button) return;
     const game = library.games.find(item => item.id === button.dataset.id);
     if (!game) return;
@@ -679,8 +685,8 @@
   $("#back-to-library").addEventListener("click", backToLibrary);
   $("#details-backdrop").addEventListener("click", backToLibrary);
   document.addEventListener("keydown", event => { if (event.key === "Escape" && selectedGameId) backToLibrary(); });
-  $("#game-list").addEventListener("click", event => { const action = event.target.closest("[data-action]"); if (!action) return; if (action.dataset.action === "details") showDetails(action.dataset.id); else { const game = library.games.find(g=>g.id===action.dataset.id); if (!game) return; if (action.dataset.action === "edit") openGameDialog(game); if (action.dataset.action === "favorite") { game.favorite=!game.favorite; saveLibrary(); render(); } } });
-  $("#game-list").addEventListener("keydown", event => { if ((event.key === "Enter" || event.key === " ") && event.target.matches(".list-card")) { event.preventDefault(); showDetails(event.target.dataset.id); } });
+  $("#game-list").addEventListener("click", event => { if (selectionMode) return; const action = event.target.closest("[data-action]"); if (!action) return; if (action.dataset.action === "details") showDetails(action.dataset.id); else { const game = library.games.find(g=>g.id===action.dataset.id); if (!game) return; if (action.dataset.action === "edit") openGameDialog(game); if (action.dataset.action === "favorite") { game.favorite=!game.favorite; saveLibrary(); render(); } } });
+  $("#game-list").addEventListener("keydown", event => { if ((event.key === "Enter" || event.key === " ") && event.target.matches(".list-card")) { event.preventDefault(); if (selectionMode) toggleSelected(event.target.dataset.id); else showDetails(event.target.dataset.id); } });
   $("#sort-select").addEventListener("change", event => { library.settings.sort = event.target.value; saveLibrary(); render(); });
   $("#add-game-button").addEventListener("click", () => openGameDialog());
   $("#empty-add-button").addEventListener("click", () => openGameDialog());
@@ -799,54 +805,292 @@
     if (dialog?.open) dialog.close();
   }));
 
-  $("#export-button").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ ...library, exportedAt: new Date().toISOString(), app: "WebArcade" }, null, 2)], { type: "application/json" });
+  function selectionMarkup(game) {
+    return selectionMode ? `<input class="game-select-checkbox" type="checkbox" data-select-game="${escapeHtml(game.id)}" aria-label="Select ${escapeHtml(game.title)}" ${selectedIds.has(game.id) ? "checked" : ""}>` : "";
+  }
+
+  function updateSelectionUI() {
+    $("#bulk-toolbar").hidden = !selectionMode;
+    const button = $("#select-games-button");
+    button.textContent = selectionMode ? "Done selecting" : "Select games";
+    button.setAttribute("aria-pressed", String(selectionMode));
+    $("#library-screen").classList.toggle("selection-mode", selectionMode);
+    $("#selection-count").textContent = `${selectedIds.size} selected`;
+    $("#bulk-collection-button").disabled = !selectedIds.size;
+    $("#bulk-delete-button").disabled = !selectedIds.size;
+    $("#clear-selected-games").disabled = !selectedIds.size;
+    $("#select-all-games").disabled = !currentGames().some(g => !selectedIds.has(g.id));
+    $$('[data-select-game]').forEach(input => {
+      input.checked = selectedIds.has(input.dataset.selectGame);
+      input.closest("article").classList.toggle("is-selected", input.checked);
+    });
+  }
+
+  function toggleSelected(id, checked = !selectedIds.has(id)) {
+    if (!selectionMode || !library.games.some(g => g.id === id)) return;
+    if (checked) selectedIds.add(id); else selectedIds.delete(id);
+    updateSelectionUI();
+  }
+
+  $("#select-games-button").addEventListener("click", () => {
+    selectionMode = !selectionMode;
+    selectedIds.clear();
+    if (selectionMode) backToLibrary();
+    render();
+  });
+  $("#select-all-games").addEventListener("click", () => {
+    currentGames().forEach(game => selectedIds.add(game.id));
+    updateSelectionUI();
+  });
+  $("#clear-selected-games").addEventListener("click", () => { selectedIds.clear(); updateSelectionUI(); });
+  for (const container of [$("#game-grid"), $("#game-list")]) {
+    container.addEventListener("change", event => {
+      if (event.target.matches("[data-select-game]")) toggleSelected(event.target.dataset.selectGame, event.target.checked);
+    });
+    container.addEventListener("click", event => {
+      if (!selectionMode || event.target.closest("[data-select-game]")) return;
+      const card = event.target.closest("article[data-id]");
+      if (card) toggleSelected(card.dataset.id);
+    });
+  }
+  let bulkTargets = [];
+  let bulkSaving = false;
+  const newCollectionOption = "__new_collection__";
+  $("#bulk-collection-button").addEventListener("click", () => {
+    bulkTargets = [...selectedIds];
+    const select = $("#bulk-collection-select");
+    select.replaceChildren(new Option("Choose a collection", "", true, true));
+    select.options[0].disabled = true;
+    library.collections.forEach((c, index) => select.add(new Option(c.name, String(index))));
+    select.add(new Option("+ New collection", newCollectionOption));
+    $("#bulk-collection-message").textContent = `Assign ${bulkTargets.length} selected game(s) to one collection. Games already in another collection will be moved.`;
+    $("#bulk-collection-error").textContent = "";
+    $("#bulk-new-collection-name").value = "";
+    $("#bulk-new-collection-field").hidden = true;
+    $("#bulk-new-collection-name").required = false;
+    $("#bulk-collection-dialog").showModal();
+  });
+  $("#bulk-collection-select").addEventListener("change", event => {
+    const isNew = event.target.value === newCollectionOption;
+    $("#bulk-new-collection-field").hidden = !isNew;
+    $("#bulk-new-collection-name").required = isNew;
+    if (isNew) $("#bulk-new-collection-name").focus();
+  });
+  $("#bulk-collection-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (bulkSaving || !bulkTargets.length) return;
+    const value = $("#bulk-collection-select").value;
+    let collection = library.collections[Number(value)];
+    const isNew = value === newCollectionOption;
+    if (isNew) {
+      const name = $("#bulk-new-collection-name").value.trim();
+      if (!name || library.collections.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        $("#bulk-collection-error").textContent = "Enter a new, unique collection name."; return;
+      }
+      let id = `collection-${Date.now().toString(36)}`;
+      while (library.collections.some(c => c.id === id)) id += "-2";
+      collection = { id, name };
+    }
+    if (!value || !collection) return;
+    const previousGames = library.games, previousCollections = library.collections;
+    const targets = new Set(bulkTargets);
+    const count = previousGames.filter(g => targets.has(g.id)).length;
+    bulkSaving = true;
+    $("#bulk-collection-submit").disabled = true;
+    if (isNew) library.collections = [...previousCollections, collection];
+    library.games = previousGames.map(g => targets.has(g.id) ? { ...g, collectionId: collection.id } : g);
+    const saved = await saveLibrary();
+    bulkSaving = false;
+    $("#bulk-collection-submit").disabled = false;
+    if (!saved) {
+      library.games = previousGames; library.collections = previousCollections;
+      $("#bulk-collection-error").textContent = "Could not save changes. Please try again."; render(); return;
+    }
+    selectedIds.clear(); selectionMode = false;
+    $("#bulk-collection-dialog").close(); render();
+    showToast(`${count} game(s) added to ${collection.name}.`);
+  });
+  $("#bulk-delete-button").addEventListener("click", () => {
+    bulkTargets = [...selectedIds];
+    const games = library.games.filter(g => selectedIds.has(g.id));
+    $("#bulk-delete-message").textContent = `Permanently delete ${games.length} selected game(s), including their artwork and uploaded files? This cannot be undone without a backup.`;
+    $("#bulk-delete-list").replaceChildren(...games.map(game => { const li = document.createElement("li"); li.textContent = game.title; return li; }));
+    $("#bulk-delete-dialog").showModal();
+  });
+  $("#bulk-delete-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (bulkSaving || !bulkTargets.length) return;
+    const targets = new Set(bulkTargets), previousGames = library.games;
+    bulkSaving = true; $("#bulk-delete-submit").disabled = true;
+    library.games = previousGames.filter(g => !targets.has(g.id));
+    const count = previousGames.length - library.games.length;
+    const saved = await saveLibrary();
+    bulkSaving = false; $("#bulk-delete-submit").disabled = false;
+    if (!saved) { library.games = previousGames; render(); return; }
+    if (targets.has(selectedGameId)) backToLibrary();
+    selectedIds.clear(); selectionMode = false;
+    $("#bulk-delete-dialog").close(); render();
+    showToast(`${count} game(s) deleted.`);
+  });
+  for (const dialog of [$("#bulk-collection-dialog"), $("#bulk-delete-dialog")]) {
+    dialog.addEventListener("cancel", event => { if (bulkSaving) event.preventDefault(); });
+    dialog.addEventListener("click", event => { if (bulkSaving && event.target.closest("[data-close]")) { event.stopImmediatePropagation(); event.preventDefault(); } }, true);
+  }
+
+  function safeImageData(value) {
+    return typeof value === "string" && /^data:image\/(?:png|jpeg|webp|gif|svg\+xml)(?:;charset=UTF-8)?,|^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(value) && !/["'<>]/.test(value);
+  }
+
+  function sanitizeSettings(value) {
+    const settings = {};
+    if (!value || typeof value !== "object") return settings;
+    for (const [key, allowed] of Object.entries({ theme: ["light", "dark"], sort: ["added", "title", "recent"], density: ["compact", "comfortable"], viewMode: ["grid", "list"] })) {
+      if (allowed.includes(value[key])) settings[key] = value[key];
+    }
+    if (typeof value.sidebarCollapsed === "boolean") settings.sidebarCollapsed = value.sidebarCollapsed;
+    if (typeof value.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(value.accentColor)) settings.accentColor = value.accentColor;
+    return settings;
+  }
+
+  // Backup selection works with both legacy full exports and new partial exports.
+  function chooseBackupContents(data, isImport) {
+    const dialog = $("#backup-selection-dialog");
+    const form = $("#backup-selection-form");
+    const hasSettings = Boolean(data.settings && typeof data.settings === "object" && !Array.isArray(data.settings));
+    const gameItems = $("#backup-game-items"), collectionItems = $("#backup-collection-items");
+    const memberCounts = new Map();
+    for (const game of data.games) memberCounts.set(game.collectionId, (memberCounts.get(game.collectionId) || 0) + 1);
+    const populate = (container, items, group, label) => {
+      container.replaceChildren();
+      items.forEach((item, index) => {
+        const row = document.createElement("label");
+        row.className = "check-field backup-item";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = true;
+        checkbox.dataset.group = group;
+        checkbox.value = String(index);
+        const text = document.createElement("span");
+        text.textContent = label(item);
+        row.append(checkbox, text);
+        container.append(row);
+      });
+      if (!items.length) container.textContent = "No items in this backup.";
+    };
+    populate(gameItems, data.games, "games", game => game.title + (data.collections.find(c => c.id === game.collectionId) ? ` · ${data.collections.find(c => c.id === game.collectionId).name}` : ""));
+    populate(collectionItems, data.collections, "collections", c => `${c.name} · ${memberCounts.get(c.id) || 0} game(s)`);
+    $("#backup-selection-title").textContent = isImport ? "Select what to import" : "Select what to export";
+    $("#backup-selection-intro").textContent = isImport ? "Choose the games, collections and settings you want to restore. Unselected items will not be imported." : "Choose what to include in your JSON backup. Selected games include their artwork, play history and HTML files.";
+    $("#backup-link-help").textContent = isImport ? "Selecting a collection includes every game in it from the backup. Deselect the collection to choose individual games. Games keep their collection if it is selected or already exists locally." : "Selecting a collection includes every game in it. Deselect the collection to choose individual games. Games exported without their collection become unassigned.";
+    const settings = $("#backup-settings"), mode = $("#backup-mode"), modeField = $("#backup-mode-field"), modeHelp = $("#backup-mode-help");
+    settings.disabled = !hasSettings;
+    settings.checked = hasSettings;
+    modeField.hidden = !isImport;
+    modeHelp.hidden = !isImport;
+    mode.value = "merge";
+    const submit = $("#backup-submit");
+    submit.textContent = isImport ? "Import selected" : "Export selected";
+    const boxes = group => [...dialog.querySelectorAll(`input[data-group="${group}"]`)];
+    const update = () => {
+      const games = boxes("games"), collections = boxes("collections");
+      // A selected collection always includes all its member games.
+      const selectedCollectionIds = new Set(collections.filter(b => b.checked).map(b => data.collections[Number(b.value)].id));
+      for (const box of games) {
+        const included = selectedCollectionIds.has(data.games[Number(box.value)].collectionId);
+        if (included) box.checked = true;
+        box.disabled = included;
+        box.closest("label").title = included ? "Included with the selected collection. Deselect the collection to choose this game individually." : "";
+      }
+      const ng = games.filter(b => b.checked).length, nc = collections.filter(b => b.checked).length;
+      $("#backup-game-count").textContent = `(${ng}/${games.length})`;
+      $("#backup-collection-count").textContent = `(${nc}/${collections.length})`;
+      const canReplace = !data.partial && ng === games.length && nc === collections.length;
+      mode.options[1].disabled = !canReplace;
+      if (!canReplace) mode.value = "merge";
+      modeHelp.textContent = !canReplace ? "Partial backups and selections can only be merged, so existing games are protected." : mode.value === "replace" ? "Warning: all current games and collections will be replaced. Unchecked settings will be kept." : "Matching IDs are updated; other existing items are kept.";
+      submit.textContent = isImport ? (mode.value === "replace" ? "Replace library" : "Import selected") : "Export selected";
+      // A complete empty backup can intentionally replace a library with an empty one.
+      submit.disabled = !(ng || nc || settings.checked || (isImport && canReplace && mode.value === "replace"));
+    };
+    const setCollectionMembers = (collectionIds, checked) => {
+      for (const box of boxes("games")) {
+        if (collectionIds.has(data.games[Number(box.value)].collectionId)) box.checked = checked;
+      }
+    };
+    const setBoxes = (group, checked) => {
+      const games = boxes("games"), collections = boxes("collections");
+      if (!group) {
+        for (const box of [...games, ...collections]) box.checked = checked;
+        if (!settings.disabled) settings.checked = checked;
+      } else if (group === "collections") {
+        for (const box of collections) box.checked = checked;
+        setCollectionMembers(new Set(data.collections.map(c => c.id)), checked);
+      } else if (group === "games") {
+        for (const box of games) box.checked = checked;
+        // Clearing games also clears collections containing games; empty collections can stay selected.
+        if (!checked) for (const box of collections) {
+          if (memberCounts.get(data.collections[Number(box.value)].id)) box.checked = false;
+        }
+      }
+      update();
+    };
+    const onChange = event => {
+      const box = event.target;
+      if (box.dataset.group === "collections") {
+        setCollectionMembers(new Set([data.collections[Number(box.value)].id]), box.checked);
+      }
+      update();
+    };
+    return new Promise(resolve => {
+      let result = null;
+      const onClick = event => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        if (button.id === "backup-select-all") setBoxes(null, true);
+        if (button.id === "backup-select-none") setBoxes(null, false);
+        if (button.dataset.backupGroup) setBoxes(button.dataset.backupGroup, button.dataset.checked === "true");
+      };
+      const onSubmit = event => {
+        event.preventDefault();
+        update();
+        if (submit.disabled) return;
+        result = { games: boxes("games").filter(b => b.checked).map(b => data.games[Number(b.value)]), collections: boxes("collections").filter(b => b.checked).map(b => data.collections[Number(b.value)]), includeSettings: settings.checked, mode: mode.value };
+        dialog.close();
+      };
+      dialog.addEventListener("click", onClick);
+      dialog.addEventListener("change", onChange);
+      form.addEventListener("submit", onSubmit);
+      dialog.addEventListener("close", () => {
+        dialog.removeEventListener("click", onClick);
+        dialog.removeEventListener("change", onChange);
+        form.removeEventListener("submit", onSubmit);
+        resolve(result);
+      }, { once: true });
+      update();
+      dialog.showModal();
+    });
+  }
+
+  $("#export-button").addEventListener("click", async () => {
+    const selection = await chooseBackupContents(library, false);
+    if (!selection) return;
+    const collectionIds = new Set(selection.collections.map(c => c.id));
+    const partial = selection.games.length !== library.games.length || selection.collections.length !== library.collections.length;
+    const backup = {
+      schemaVersion: 1, app: "WebArcade", exportedAt: new Date().toISOString(), partial,
+      games: selection.games.map(game => ({ ...game, collectionId: collectionIds.has(game.collectionId) ? game.collectionId : "" })),
+      collections: selection.collections,
+      ...(selection.includeSettings ? { settings: library.settings } : {})
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `webarcade-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.download = `webarcade-${partial || !selection.includeSettings ? "selected" : "backup"}-${new Date().toISOString().slice(0, 10)}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
-    showToast("Library backup exported.");
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${selection.games.length} games and ${selection.collections.length} collections.`);
   });
-
-  function chooseLibraryImportMode() {
-    return new Promise(resolve => {
-      let dialog = document.getElementById("import-confirm-dialog");
-      if (!dialog) {
-        dialog = document.createElement("dialog");
-        dialog.id = "import-confirm-dialog";
-        dialog.className = "modal compact-modal";
-        dialog.innerHTML = `
-          <div class="modal-header">
-            <div><p class="eyebrow">IMPORT BACKUP</p><h2>How should we import?</h2></div>
-            <button type="button" class="icon-button" data-import-cancel aria-label="Cancel">×</button>
-          </div>
-          <p class="modal-intro">Choose how the backup should be applied to your current library.</p>
-          <div class="import-mode-options">
-            <button type="button" class="tool-row" data-import-merge><span class="tool-icon">＋</span><span><strong>Import &amp; merge</strong><small>Add games and collections from the backup. Existing items are kept; matching items are updated.</small></span></button>
-            <button type="button" class="tool-row" data-import-replace><span class="tool-icon">↻</span><span><strong>Import &amp; replace</strong><small>Replace the current games and collections with the backup.</small></span></button>
-          </div>
-          <div class="modal-actions"><span class="action-spacer"></span><button type="button" class="secondary-button" data-import-cancel>Cancel</button></div>`;
-        document.body.appendChild(dialog);
-      }
-      const finish = value => {
-        if (dialog.open) dialog.close();
-        dialog.removeEventListener("click", onClick);
-        dialog.removeEventListener("cancel", onCancel);
-        resolve(value);
-      };
-      const onClick = event => {
-        if (event.target.closest("[data-import-merge]")) finish("merge");
-        else if (event.target.closest("[data-import-replace]")) finish("replace");
-        else if (event.target.closest("[data-import-cancel]")) finish(null);
-      };
-      const onCancel = () => finish(null);
-      dialog.addEventListener("click", onClick);
-      dialog.addEventListener("cancel", onCancel);
-      if (!dialog.open) dialog.showModal();
-    });
-  }
 
   $("#import-file").addEventListener("change", async event => {
     const file = event.target.files?.[0];
@@ -874,10 +1118,11 @@
           htmlContent: sourceType === "html" ? game.htmlContent : "",
           htmlFilename: sourceType === "html" && typeof game.htmlFilename === "string" ? game.htmlFilename : "",
           description: typeof game.description === "string" ? game.description : "",
-          coverData: typeof game.coverData === "string" ? game.coverData : "",
+          coverData: safeImageData(game.coverData) ? game.coverData : "",
           coverRemoved: Boolean(game.coverRemoved),
-          screenshots: Array.isArray(game.screenshots) ? game.screenshots.filter(item => typeof item === "string") : [],
-          tags: Array.isArray(game.tags) ? game.tags : [],
+          screenshots: Array.isArray(game.screenshots) ? game.screenshots.filter(safeImageData) : [],
+          tags: Array.isArray(game.tags) ? game.tags.filter(tag => typeof tag === "string") : [],
+          collectionId: typeof game.collectionId === "string" ? game.collectionId : "",
           favorite: Boolean(game.favorite),
           playCount: Number.isFinite(Number(game.playCount)) ? Number(game.playCount) : 0
         };
@@ -888,44 +1133,57 @@
         }
         return { id: String(collection.id || `imported-collection-${index + 1}`), name: collection.name.trim() };
       });
-      const importMode = await chooseLibraryImportMode();
-      if (!importMode) return;
+      const selection = await chooseBackupContents({ games: importedGames, collections: importedCollections, settings: parsed.settings, partial: parsed.partial === true }, true);
+      if (!selection) return;
+      const importMode = selection.mode;
+      const chosenGames = selection.games;
+      const chosenCollections = selection.collections;
+      const chosenSettings = selection.includeSettings ? sanitizeSettings(parsed.settings) : {};
 
       const previousLibrary = library;
       if (importMode === "replace") {
         library = {
           schemaVersion: 1,
-          games: importedGames,
-          collections: importedCollections,
+          games: chosenGames,
+          collections: chosenCollections,
           settings: {
             ...previousLibrary.settings,
-            ...(parsed.settings && typeof parsed.settings === "object" ? parsed.settings : {})
+            ...chosenSettings
           }
         };
       } else {
         // Merge by stable IDs. Existing matching items are updated by the backup;
         // unmatched local items remain in the library.
         const mergedGames = new Map(previousLibrary.games.map(game => [String(game.id), game]));
-        importedGames.forEach(game => mergedGames.set(String(game.id), { ...(mergedGames.get(String(game.id)) || {}), ...game }));
+        chosenGames.forEach(game => mergedGames.set(String(game.id), { ...(mergedGames.get(String(game.id)) || {}), ...game }));
         const mergedCollections = new Map(previousLibrary.collections.map(collection => [String(collection.id), collection]));
-        importedCollections.forEach(collection => mergedCollections.set(String(collection.id), { ...(mergedCollections.get(String(collection.id)) || {}), ...collection }));
+        chosenCollections.forEach(collection => mergedCollections.set(String(collection.id), { ...(mergedCollections.get(String(collection.id)) || {}), ...collection }));
         library = {
           ...previousLibrary,
           schemaVersion: 1,
           games: [...mergedGames.values()],
-          collections: [...mergedCollections.values()]
+          collections: [...mergedCollections.values()],
+          settings: { ...previousLibrary.settings, ...chosenSettings }
         };
       }
+      const validCollectionIds = new Set(library.collections.map(c => c.id));
+      const importedIds = new Set(chosenGames.map(g => g.id));
+      library.games = library.games.map(game => importedIds.has(game.id) && !validCollectionIds.has(game.collectionId) ? { ...game, collectionId: "" } : game);
       if (!await saveLibrary()) {
         library = previousLibrary;
         render();
         throw new Error("Import couldn't be saved in this browser. Your current library has been restored; try a smaller backup or export a copy first.");
       }
+      if (currentView === "collection" && !validCollectionIds.has(currentCollection)) { currentView = "all"; currentCollection = ""; }
+      if (!validCollectionIds.has($("#collection-filter").value)) $("#collection-filter").value = "";
+      $("#sort-select").value = library.settings.sort;
+      selectionMode = false;
+      selectedIds.clear();
       render();
       $("#tools-dialog").close();
       showToast(importMode === "merge"
-        ? `Backup merged: ${importedGames.length} games imported; existing items kept.`
-        : `Library replaced with backup (${importedGames.length} games).`);
+        ? `Backup merged: ${chosenGames.length} games imported; existing items kept.`
+        : `Library replaced with backup (${chosenGames.length} games).`);
     } catch (error) {
       console.error("Library import failed:", error);
       showToast(error.message || "Could not import that backup.");
