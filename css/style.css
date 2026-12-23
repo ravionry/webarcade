@@ -130,3 +130,28 @@
 .html-upload-field[hidden]{display:none!important}
 .html-upload-field .field-label{margin:0}
 #game-html-status{overflow-wrap:anywhere}
+
+/* Selective backups and bulk game actions */
+[hidden]{display:none!important}
+.bulk-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;margin:0 0 16px;border:1px solid var(--border);background:var(--panel-soft)}
+.bulk-toolbar strong{font-size:12px;white-space:nowrap;margin-right:5px}
+.bulk-toolbar button:disabled,#backup-submit:disabled,#bulk-collection-submit:disabled,#bulk-delete-submit:disabled{opacity:.45;cursor:not-allowed}
+#select-games-button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.game-select-checkbox{width:22px;height:22px;accent-color:var(--accent);cursor:pointer;margin:0;flex-shrink:0}
+.game-card .game-select-checkbox{position:absolute;z-index:3;left:10px;top:10px;outline:2px solid var(--panel);outline-offset:1px;border-radius:2px}
+.selection-mode .game-card,.selection-mode .list-card{cursor:pointer}
+.selection-mode .game-card.is-selected .cover-button,.selection-mode .list-card.is-selected{outline:3px solid var(--accent);outline-offset:-3px}
+.selection-mode .game-card .favorite-toggle,.selection-mode .game-card .card-menu,.selection-mode .list-card .list-actions{display:none}
+.selection-mode .list-card{grid-template-columns:22px 54px minmax(0,1fr)}
+.backup-global-actions,.backup-group-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.backup-group{min-width:0;margin:0;border:1px solid var(--border);padding:10px 12px 12px}
+.backup-group legend{font-size:13px;font-weight:800;padding:0 5px}
+.backup-group legend span{color:var(--muted);font-weight:500}
+.backup-group-actions .text-button{padding:5px 0;color:var(--accent);font-size:11px;margin:0}
+.backup-items{max-height:180px;overflow-y:auto;display:grid;gap:2px;color:var(--muted);font-size:12px}
+.backup-item{padding:8px 5px;color:var(--text);border-bottom:1px solid var(--border);cursor:pointer;overflow-wrap:anywhere}
+.backup-item:last-child{border-bottom:0}
+.backup-item input{flex-shrink:0;width:17px;height:17px;margin:0}
+.backup-item input:disabled{cursor:not-allowed}.backup-item input:disabled+span{color:var(--muted)}
+.bulk-delete-list{max-height:180px;overflow:auto;margin:0;padding-left:22px;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:650px){.bulk-toolbar .action-spacer{display:none}.bulk-toolbar button{flex:1 1 auto}.selection-mode .list-card{grid-template-columns:22px 45px minmax(0,1fr)}.backup-items{max-height:140px}}
